@@ -30,12 +30,14 @@ export const GRADE_LEVELS = [
   { grade: '6', label: '6 EX-MT', factor: 0.55 },
 ]
 
-// Tipo de cambio referencia EUR -> USD
 const EUR_TO_USD_RATE = 1.08
 
 export const useVaultStore = defineStore('vault', () => {
   const saved = localStorage.getItem('holovault_cards')
   const cards = ref(saved ? JSON.parse(saved) : [])
+
+  const savedHistory = localStorage.getItem('holovault_history')
+  const portfolioHistory = ref(savedHistory ? JSON.parse(savedHistory) : [])
 
   const currency = ref(localStorage.getItem('holovault_currency') || 'EUR')
   const lastSelectedLang = ref(localStorage.getItem('holovault_last_lang') || 'ES')
@@ -52,13 +54,21 @@ export const useVaultStore = defineStore('vault', () => {
     cards,
     (newVal) => {
       localStorage.setItem('holovault_cards', JSON.stringify(newVal))
+      recordPortfolioSnapshot()
+    },
+    { deep: true },
+  )
+
+  watch(
+    portfolioHistory,
+    (newVal) => {
+      localStorage.setItem('holovault_history', JSON.stringify(newVal))
     },
     { deep: true },
   )
 
   const currencySymbol = computed(() => (currency.value === 'USD' ? '$' : '€'))
 
-  // Convierte un importe guardado en EUR a la divisa activa (EUR o USD)
   function convertAmount(eurAmount) {
     const val = Number(eurAmount) || 0
     return currency.value === 'USD'
@@ -66,7 +76,6 @@ export const useVaultStore = defineStore('vault', () => {
       : Number(val.toFixed(2))
   }
 
-  // Convierte un importe introducido por el usuario en la divisa activa de vuelta a EUR para guardarlo
   function toBaseEur(displayAmount) {
     const val = Number(displayAmount) || 0
     return currency.value === 'USD'
@@ -74,7 +83,6 @@ export const useVaultStore = defineStore('vault', () => {
       : Number(val.toFixed(2))
   }
 
-  // Formatea directamente con símbolo (€12.50 o $13.50)
   function formatPrice(eurAmount) {
     const converted = convertAmount(eurAmount)
     return `${currencySymbol.value}${converted.toFixed(2)}`
@@ -88,9 +96,46 @@ export const useVaultStore = defineStore('vault', () => {
 
   const totalCards = computed(() => cards.value.reduce((acc, item) => acc + item.quantity, 0))
 
+  // Valor actual de mercado de toda la colección
   const totalValue = computed(() =>
     cards.value.reduce((acc, item) => acc + (Number(item.price) || 0) * item.quantity, 0),
   )
+
+  // Dinero total invertido (usa purchasePrice si existe, si no el precio de mercado)
+  const totalInvested = computed(() =>
+    cards.value.reduce((acc, item) => {
+      const paid =
+        item.purchasePrice !== undefined && item.purchasePrice !== null
+          ? Number(item.purchasePrice)
+          : Number(item.price) || 0
+      return acc + paid * item.quantity
+    }, 0),
+  )
+
+  // Ganancia o pérdida neta en EUR
+  const totalProfit = computed(() => Number((totalValue.value - totalInvested.value).toFixed(2)))
+
+  // Porcentaje de rentabilidad (ROI)
+  const profitPercentage = computed(() => {
+    if (totalInvested.value <= 0) return 0
+    return Number(((totalProfit.value / totalInvested.value) * 100).toFixed(1))
+  })
+
+  // Guarda una foto diaria del valor e inversión de la colección para la gráfica
+  function recordPortfolioSnapshot() {
+    const today = new Date().toISOString().slice(0, 10)
+    const entry = {
+      date: today,
+      value: Number(totalValue.value.toFixed(2)),
+      invested: Number(totalInvested.value.toFixed(2)),
+    }
+    const idx = portfolioHistory.value.findIndex((h) => h.date === today)
+    if (idx !== -1) {
+      portfolioHistory.value[idx] = entry
+    } else {
+      portfolioHistory.value.push(entry)
+    }
+  }
 
   function calculateSuggestedPrice(basePrice, langCode, conditionType, rawCode, company, grade) {
     const base = Number(basePrice) || 0
@@ -121,7 +166,8 @@ export const useVaultStore = defineStore('vault', () => {
 
     const vaultKey = `${card.id}_${langCode}_${conditionTag.replace(/\s+/g, '')}`
 
-    const finalPrice =
+    // Valor de mercado estimado de la carta
+    const marketPrice =
       options.customPrice !== undefined &&
       options.customPrice !== null &&
       options.customPrice !== '' &&
@@ -136,11 +182,30 @@ export const useVaultStore = defineStore('vault', () => {
             grade,
           )
 
+    // Precio real que pagó el usuario (null si lo deja vacío)
+    const hasPaidInput =
+      options.purchasePrice !== undefined &&
+      options.purchasePrice !== null &&
+      String(options.purchasePrice).trim() !== '' &&
+      !isNaN(Number(options.purchasePrice))
+
+    const paidPrice = hasPaidInput ? Number(Number(options.purchasePrice).toFixed(2)) : null
+
     const existing = cards.value.find((c) => c.vaultKey === vaultKey)
     if (existing) {
+      if (paidPrice !== null) {
+        const prevPaid =
+          existing.purchasePrice !== null && existing.purchasePrice !== undefined
+            ? Number(existing.purchasePrice)
+            : Number(existing.price)
+        const totalUnits = existing.quantity + 1
+        existing.purchasePrice = Number(
+          ((prevPaid * existing.quantity + paidPrice) / totalUnits).toFixed(2),
+        )
+      }
       existing.quantity++
       if (options.customPrice !== undefined) {
-        existing.price = finalPrice
+        existing.price = marketPrice
       }
     } else {
       cards.value.push({
@@ -160,7 +225,9 @@ export const useVaultStore = defineStore('vault', () => {
         rawCondition,
         gradingCompany: conditionType === 'graded' ? gradingCompany : null,
         grade: conditionType === 'graded' ? grade : null,
-        price: finalPrice,
+        price: marketPrice,
+        purchasePrice: paidPrice,
+        addedAt: new Date().toISOString(),
         quantity: 1,
       })
     }
@@ -184,6 +251,17 @@ export const useVaultStore = defineStore('vault', () => {
     }
   }
 
+  function updatePurchasePrice(vaultKey, newPaidEur) {
+    const found = cards.value.find((c) => c.vaultKey === vaultKey || c.id === vaultKey)
+    if (found) {
+      if (newPaidEur === null || String(newPaidEur).trim() === '') {
+        found.purchasePrice = null
+      } else if (!isNaN(Number(newPaidEur)) && Number(newPaidEur) >= 0) {
+        found.purchasePrice = Number(newPaidEur)
+      }
+    }
+  }
+
   function getCardQuantity(cardId) {
     return cards.value.filter((c) => c.id === cardId).reduce((acc, c) => acc + c.quantity, 0)
   }
@@ -195,11 +273,15 @@ export const useVaultStore = defineStore('vault', () => {
 
   return {
     cards,
+    portfolioHistory,
     currency,
     currencySymbol,
     lastSelectedLang,
     totalCards,
     totalValue,
+    totalInvested,
+    totalProfit,
+    profitPercentage,
     setCurrency,
     convertAmount,
     toBaseEur,
@@ -208,6 +290,7 @@ export const useVaultStore = defineStore('vault', () => {
     addCard,
     removeCard,
     updateCardPrice,
+    updatePurchasePrice,
     getCardQuantity,
     getSetOwnedCount,
   }

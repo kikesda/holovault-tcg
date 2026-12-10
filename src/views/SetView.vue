@@ -1,40 +1,18 @@
 <script setup>
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useVaultStore } from '@/stores/vault'
+import {
+  useVaultStore,
+  LANGUAGES,
+  RAW_CONDITIONS,
+  GRADING_COMPANIES,
+  GRADE_LEVELS,
+} from '@/stores/vault'
+import PriceChart from '@/components/PriceChart.vue'
 
 const route = useRoute()
 const router = useRouter()
 const vault = useVaultStore()
-
-const LANGUAGES = [
-  { code: 'ES', name: 'Español', flag: '🇪🇸', factor: 0.95 },
-  { code: 'EN', name: 'Inglés', flag: '🇬🇧', factor: 1.0 },
-  { code: 'JP', name: 'Japonés', flag: '🇯🇵', factor: 0.85 },
-  { code: 'ZH', name: 'Chino', flag: '🇨🇳', factor: 0.7 },
-  { code: 'FR', name: 'Francés', flag: '🇫🇷', factor: 0.8 },
-  { code: 'DE', name: 'Alemán', flag: '🇩🇪', factor: 0.78 },
-  { code: 'IT', name: 'Italiano', flag: '🇮🇹', factor: 0.72 },
-  { code: 'PT', name: 'Portugués', flag: '🇵🇹', factor: 0.65 },
-]
-
-const RAW_CONDITIONS = [
-  { code: 'NM', label: 'NM (Impecable)', factor: 1.0 },
-  { code: 'LP', label: 'EX / LP (Ligero uso)', factor: 0.75 },
-  { code: 'MP', label: 'GD / MP (Jugada)', factor: 0.5 },
-  { code: 'PL', label: 'PL / Poor (Dañada)', factor: 0.25 },
-]
-
-const GRADING_COMPANIES = ['PSA', 'CGC', 'BGS', 'ACE', 'PCA']
-
-const GRADE_LEVELS = [
-  { grade: '10', label: '10 Gem Mint', factor: 3.2 },
-  { grade: '9.5', label: '9.5 Mint+', factor: 1.85 },
-  { grade: '9', label: '9 Mint', factor: 1.3 },
-  { grade: '8', label: '8 NM-MT', factor: 0.95 },
-  { grade: '7', label: '7 NM', factor: 0.75 },
-  { grade: '6', label: '6 EX-MT', factor: 0.55 },
-]
 
 const setData = ref(null)
 const cards = ref([])
@@ -63,22 +41,11 @@ const selectedRaw = ref('NM')
 const selectedCompany = ref('PSA')
 const selectedGrade = ref('10')
 const editablePrice = ref(0)
+const optionalPurchasePrice = ref('')
+const showTrendChart = ref(false)
 
 const calcBaseEur = (basePrice, langCode, mode, rawCode, comp, grade) => {
-  const base = Number(basePrice) || 0
-  const langObj = LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0]
-  let condFactor = 1
-
-  if (mode === 'graded') {
-    const gObj = GRADE_LEVELS.find((g) => g.grade === grade) || GRADE_LEVELS[0]
-    const companyBonus = comp === 'PSA' || comp === 'BGS' ? 1.0 : 0.88
-    condFactor = gObj.factor * companyBonus
-  } else {
-    const rObj = RAW_CONDITIONS.find((r) => r.code === rawCode) || RAW_CONDITIONS[0]
-    condFactor = rObj.factor
-  }
-
-  return Number((base * langObj.factor * condFactor).toFixed(2))
+  return vault.calculateSuggestedPrice(basePrice, langCode, mode, rawCode, comp, grade)
 }
 
 const recalculatePrice = () => {
@@ -134,6 +101,8 @@ const openCardModal = (card) => {
   selectedCard.value = { ...card }
   conditionType.value = 'raw'
   selectedRaw.value = 'NM'
+  optionalPurchasePrice.value = ''
+  showTrendChart.value = false
   recalculatePrice()
 
   if (!card.priceLoaded) {
@@ -152,6 +121,11 @@ const closeModal = () => {
 
 const confirmAddToVault = () => {
   if (!selectedCard.value) return
+  const hasPaid =
+    optionalPurchasePrice.value !== '' &&
+    optionalPurchasePrice.value !== null &&
+    !isNaN(Number(optionalPurchasePrice.value))
+
   vault.addCard(
     { ...selectedCard.value },
     {
@@ -161,6 +135,7 @@ const confirmAddToVault = () => {
       gradingCompany: selectedCompany.value,
       grade: selectedGrade.value,
       customPrice: vault.toBaseEur(editablePrice.value),
+      purchasePrice: hasPaid ? vault.toBaseEur(optionalPurchasePrice.value) : null,
     },
   )
   closeModal()
@@ -185,6 +160,38 @@ const gradeReferenceTable = computed(() => {
     { label: 'PSA 9', price: calcBaseEur(base, selectedLang.value, 'graded', 'NM', 'PSA', '9') },
     { label: 'PSA 10', price: calcBaseEur(base, selectedLang.value, 'graded', 'NM', 'PSA', '10') },
   ]
+})
+
+// Puntos históricos reales de tendencia Cardmarket escalados a la variante elegida
+const cardTrendPoints = computed(() => {
+  if (!selectedCard.value) return []
+  const cm = selectedCard.value.pricingRaw?.cardmarket
+  const base = Number(selectedCard.value.price) || 0
+  if (!cm || base <= 0) return []
+
+  const ratio =
+    calcBaseEur(
+      base,
+      selectedLang.value,
+      conditionType.value,
+      selectedRaw.value,
+      selectedCompany.value,
+      selectedGrade.value,
+    ) / base
+
+  const rawPts = [
+    { label: 'Media 30d', val: cm.avg30 ?? cm['avg30-holo'] },
+    { label: 'Media 7d', val: cm.avg7 ?? cm['avg7-holo'] },
+    { label: 'Ayer (1d)', val: cm.avg1 ?? cm['avg1-holo'] },
+    { label: 'Tendencia hoy', val: cm.trend ?? cm['trend-holo'] ?? base },
+  ]
+
+  return rawPts
+    .filter((p) => typeof p.val === 'number' && p.val > 0)
+    .map((p) => ({
+      label: p.label,
+      value: Number((p.val * ratio).toFixed(2)),
+    }))
 })
 
 const extractRealMarketPrice = (detail) => {
@@ -369,6 +376,7 @@ const getCardmarketUrl = (card) => {
   return 'https://www.cardmarket.com/es/Pokemon/Products/Search?searchString=' + query
 }
 </script>
+
 <template>
   <div class="space-y-6">
     <button
@@ -736,27 +744,74 @@ const getCardmarketUrl = (card) => {
                 </div>
               </div>
 
-              <div
-                class="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0D111A] px-3.5 py-2.5"
-              >
-                <div>
-                  <p class="text-xs font-semibold text-slate-200">
-                    Valor para tu colección ({{ vault.currency }})
-                  </p>
-                  <p class="text-[10px] text-slate-500">Editable según venta real</p>
-                </div>
+              <!-- Precios: Valor de mercado + Precio pagado (opcional) -->
+              <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div
-                  class="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1"
+                  class="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-2"
                 >
-                  <span class="text-xs font-bold text-emerald-400">{{ vault.currencySymbol }}</span>
-                  <input
-                    v-model="editablePrice"
-                    type="number"
-                    step="0.10"
-                    min="0"
-                    class="w-20 bg-transparent text-right text-sm font-bold text-emerald-400 focus:outline-none"
-                  />
+                  <div>
+                    <p class="text-[11px] font-semibold text-slate-200">Valor mercado</p>
+                    <p class="text-[10px] text-slate-500">Cotización actual</p>
+                  </div>
+                  <div
+                    class="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1"
+                  >
+                    <span class="text-xs font-bold text-emerald-400">{{
+                      vault.currencySymbol
+                    }}</span>
+                    <input
+                      v-model="editablePrice"
+                      type="number"
+                      step="0.10"
+                      min="0"
+                      class="w-16 bg-transparent text-right text-xs font-bold text-emerald-400 focus:outline-none"
+                    />
+                  </div>
                 </div>
+
+                <div
+                  class="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-2"
+                >
+                  <div>
+                    <p class="text-[11px] font-semibold text-amber-300">Precio pagado</p>
+                    <p class="text-[10px] text-slate-500">Opcional (calcula ROI)</p>
+                  </div>
+                  <div
+                    class="flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-900 px-2 py-1"
+                  >
+                    <span class="text-xs font-bold text-amber-400">{{ vault.currencySymbol }}</span>
+                    <input
+                      v-model="optionalPurchasePrice"
+                      type="number"
+                      step="0.10"
+                      min="0"
+                      placeholder="—"
+                      class="w-16 bg-transparent text-right text-xs font-bold text-amber-300 placeholder-slate-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <!-- Botón desplegable para tendencia 30d -->
+              <div v-if="cardTrendPoints.length > 0" class="space-y-2">
+                <button
+                  type="button"
+                  @click="showTrendChart = !showTrendChart"
+                  class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-amber-500/40 transition cursor-pointer"
+                >
+                  <span>📈 Tendencia Cardmarket (30 días)</span>
+                  <span class="text-amber-400">{{
+                    showTrendChart ? 'Ocultar ▲' : 'Ver gráfica ▼'
+                  }}</span>
+                </button>
+
+                <PriceChart
+                  v-if="showTrendChart"
+                  title="Histórico reciente"
+                  :points="cardTrendPoints"
+                  :ranges="[]"
+                  :compact="true"
+                />
               </div>
 
               <div class="grid grid-cols-2 gap-2">

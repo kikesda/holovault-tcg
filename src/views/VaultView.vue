@@ -2,6 +2,7 @@
 import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useVaultStore } from '@/stores/vault'
+import PriceChart from '@/components/PriceChart.vue'
 
 const router = useRouter()
 const vault = useVaultStore()
@@ -17,6 +18,40 @@ const handlePriceEdit = (vaultKey, inputValue) => {
   const eurValue = vault.toBaseEur(inputValue)
   vault.updateCardPrice(vaultKey, eurValue)
 }
+
+const handlePaidEdit = (vaultKey, inputValue) => {
+  if (String(inputValue).trim() === '') {
+    vault.updatePurchasePrice(vaultKey, null)
+    return
+  }
+  const eurValue = vault.toBaseEur(inputValue)
+  vault.updatePurchasePrice(vaultKey, eurValue)
+}
+
+const getCardProfit = (card) => {
+  if (card.purchasePrice === null || card.purchasePrice === undefined) return null
+  const diff = (Number(card.price) - Number(card.purchasePrice)) * card.quantity
+  return Number(diff.toFixed(2))
+}
+
+const portfolioChartPoints = computed(() => {
+  const history = vault.portfolioHistory.map((h) => ({
+    label: h.date,
+    value: h.value,
+    invested: h.invested,
+  }))
+
+  if (history.length === 0 && vault.cards.length > 0) {
+    return [
+      {
+        label: 'Hoy',
+        value: vault.totalValue,
+        invested: vault.totalInvested,
+      },
+    ]
+  }
+  return history
+})
 
 const getCardLocalId = (card) => {
   if (card.localId) return String(card.localId)
@@ -152,39 +187,75 @@ const filteredTotalValue = computed(() =>
 </script>
 
 <template>
-  <div class="space-y-6">
-    <button
-      type="button"
-      @click="router.push('/')"
-      class="inline-flex items-center gap-2 rounded-xl border border-slate-800 bg-[#131823] px-4 py-2 text-xs font-medium text-slate-300 hover:border-amber-500/50 hover:text-white transition cursor-pointer"
-    >
-      ← Seguir explorando expansiones
-    </button>
-
+  <div class="space-y-4">
+    <!-- Banner compacto integrado: Resumen + Gráfica en una altura reducida -->
     <div
-      class="flex flex-col justify-between gap-6 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-[#131824] via-[#171E2E] to-[#121622] p-6 md:flex-row md:items-center"
+      class="grid grid-cols-1 gap-4 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-[#131824] via-[#171E2E] to-[#121622] p-4 sm:px-5 lg:grid-cols-12 lg:items-center"
     >
-      <div>
-        <span class="text-xs font-semibold uppercase tracking-wider text-amber-400">
-          TCG Portfolio · Raw & Graded ({{ vault.currency }})
-        </span>
-        <h1 class="mt-1 text-2xl font-bold text-white sm:text-3xl">My Collection</h1>
-        <p class="mt-1 text-sm text-slate-400">
-          Clasificado por idioma físico, estado de conservación y certificación PSA / CGC / BGS.
-        </p>
+      <!-- Columna izquierda: Navegación, título y métricas -->
+      <div class="space-y-3 lg:col-span-7">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <h1 class="text-xl font-bold text-white sm:text-2xl">My Collection</h1>
+            <span
+              class="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-400"
+            >
+              {{ vault.currency }}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            @click="router.push('/')"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0D111A] px-3 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/50 hover:text-white transition cursor-pointer"
+          >
+            ← Explorar expansiones
+          </button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-2.5 sm:grid-cols-4">
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Valor Mercado</p>
+            <p class="text-base sm:text-lg font-bold text-emerald-400">
+              {{ vault.formatPrice(vault.totalValue) }}
+            </p>
+          </div>
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Invertido</p>
+            <p class="text-base sm:text-lg font-bold text-amber-300">
+              {{ vault.formatPrice(vault.totalInvested) }}
+            </p>
+          </div>
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Beneficio / ROI</p>
+            <p
+              :class="[
+                'text-base sm:text-lg font-bold',
+                vault.totalProfit >= 0 ? 'text-emerald-400' : 'text-rose-400',
+              ]"
+            >
+              {{ vault.totalProfit >= 0 ? '+' : '' }}{{ vault.formatPrice(vault.totalProfit) }}
+              <span class="text-[11px] font-semibold">
+                ({{ vault.profitPercentage >= 0 ? '+' : '' }}{{ vault.profitPercentage }}%)
+              </span>
+            </p>
+          </div>
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Cartas</p>
+            <p class="text-base sm:text-lg font-bold text-white">{{ vault.totalCards }}</p>
+          </div>
+        </div>
       </div>
 
-      <div class="flex gap-8 border-t border-slate-800 pt-4 md:border-t-0 md:pt-0">
-        <div>
-          <p class="text-xs text-slate-400">Valor Total ({{ vault.currency }})</p>
-          <p class="mt-1 text-2xl font-bold text-emerald-400">
-            {{ vault.formatPrice(vault.totalValue) }}
-          </p>
-        </div>
-        <div>
-          <p class="text-xs text-slate-400">Total Cartas</p>
-          <p class="mt-1 text-2xl font-bold text-white">{{ vault.totalCards }}</p>
-        </div>
+      <!-- Columna derecha: Gráfica compacta -->
+      <div v-if="vault.cards.length > 0" class="lg:col-span-5">
+        <PriceChart
+          title="Evolución"
+          :points="portfolioChartPoints"
+          :ranges="['7D', '1M', '6M', '1A', 'Todo']"
+          default-range="Todo"
+          :compact="true"
+        />
       </div>
     </div>
 
@@ -206,21 +277,21 @@ const filteredTotalValue = computed(() =>
     </div>
 
     <template v-else>
-      <div class="rounded-2xl border border-slate-800/80 bg-[#131823] p-4 space-y-3">
-        <div class="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-12">
+      <div class="rounded-2xl border border-slate-800/80 bg-[#131823] p-3.5 space-y-2.5">
+        <div class="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-12">
           <div class="lg:col-span-2">
             <input
               v-model="searchQuery"
               type="text"
               placeholder="Buscar carta o nº..."
-              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
+              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
             />
           </div>
 
           <div class="lg:col-span-3">
             <select
               v-model="filterSet"
-              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-2 text-xs text-slate-200 focus:border-amber-500/60 focus:outline-none cursor-pointer"
+              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500/60 focus:outline-none cursor-pointer"
             >
               <option value="ALL">Todas las colecciones ({{ availableSets.length }})</option>
               <option v-for="s in availableSets" :key="s.id" :value="s.id">
@@ -232,7 +303,7 @@ const filteredTotalValue = computed(() =>
           <div class="lg:col-span-2">
             <select
               v-model="filterLang"
-              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-2 text-xs text-slate-200 focus:border-amber-500/60 focus:outline-none cursor-pointer"
+              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500/60 focus:outline-none cursor-pointer"
             >
               <option value="ALL">Todos los idiomas</option>
               <option v-for="l in availableLanguages" :key="l.code" :value="l.code">
@@ -244,7 +315,7 @@ const filteredTotalValue = computed(() =>
           <div class="lg:col-span-2">
             <select
               v-model="filterCondition"
-              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-2 text-xs text-slate-200 focus:border-amber-500/60 focus:outline-none cursor-pointer"
+              class="w-full rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-1.5 text-xs text-slate-200 focus:border-amber-500/60 focus:outline-none cursor-pointer"
             >
               <option value="ALL">Estado: Todos</option>
               <option value="raw">Sin gradear (Raw)</option>
@@ -258,7 +329,7 @@ const filteredTotalValue = computed(() =>
             >
               <select
                 v-model="sortBy"
-                class="w-full bg-transparent px-3 py-2 text-xs text-slate-200 focus:outline-none cursor-pointer"
+                class="w-full bg-transparent px-3 py-1.5 text-xs text-slate-200 focus:outline-none cursor-pointer"
               >
                 <option value="value" class="bg-[#0D111A]">Orden: Valor</option>
                 <option value="name" class="bg-[#0D111A]">Orden: Nombre</option>
@@ -298,7 +369,7 @@ const filteredTotalValue = computed(() =>
         </div>
 
         <div
-          class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2.5 text-[11px] text-slate-400"
+          class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/70 pt-2 text-[11px] text-slate-400"
         >
           <span>
             Mostrando
@@ -378,6 +449,18 @@ const filteredTotalValue = computed(() =>
             >
               x{{ card.quantity }}
             </span>
+
+            <span
+              v-if="getCardProfit(card) !== null && getCardProfit(card) !== 0"
+              :class="[
+                'absolute bottom-2 right-2 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold shadow',
+                getCardProfit(card) > 0
+                  ? 'bg-emerald-500 text-slate-950'
+                  : 'bg-rose-500 text-white',
+              ]"
+            >
+              {{ getCardProfit(card) > 0 ? '+' : '' }}{{ vault.formatPrice(getCardProfit(card)) }}
+            </span>
           </div>
 
           <div class="mt-3 space-y-2">
@@ -399,7 +482,7 @@ const filteredTotalValue = computed(() =>
             <div
               class="flex items-center justify-between rounded-lg bg-[#0D111A] px-2 py-1 text-[11px] text-slate-400"
             >
-              <span>Unidad ({{ vault.currencySymbol }}):</span>
+              <span>Mercado ({{ vault.currencySymbol }}):</span>
               <input
                 type="number"
                 step="0.10"
@@ -407,7 +490,27 @@ const filteredTotalValue = computed(() =>
                 :value="vault.convertAmount(card.price)"
                 @blur="handlePriceEdit(card.vaultKey || card.id, $event.target.value)"
                 @keyup.enter="$event.target.blur()"
-                class="w-16 bg-transparent text-right font-semibold text-slate-200 focus:text-amber-300 focus:outline-none"
+                class="w-16 bg-transparent text-right font-semibold text-emerald-300 focus:text-amber-300 focus:outline-none"
+              />
+            </div>
+
+            <div
+              class="flex items-center justify-between rounded-lg bg-[#0D111A] px-2 py-1 text-[11px] text-slate-400"
+            >
+              <span>Pagado ({{ vault.currencySymbol }}):</span>
+              <input
+                type="number"
+                step="0.10"
+                min="0"
+                placeholder="Opcional"
+                :value="
+                  card.purchasePrice !== null && card.purchasePrice !== undefined
+                    ? vault.convertAmount(card.purchasePrice)
+                    : ''
+                "
+                @blur="handlePaidEdit(card.vaultKey || card.id, $event.target.value)"
+                @keyup.enter="$event.target.blur()"
+                class="w-16 bg-transparent text-right font-semibold text-amber-300 placeholder-slate-600 focus:outline-none"
               />
             </div>
 
