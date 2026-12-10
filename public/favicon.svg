@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="bgRim" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="45%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#B45309" />
+    </linearGradient>
+    <linearGradient id="topBar" x1="14" y1="8" x2="50" y2="20" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF3C7" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="vColor" x1="32" y1="28" x2="50" y2="50" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBBF24" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0B0E14" />
+  <rect x="11" y="5" width="42" height="54" rx="5" fill="#0F131C" stroke="url(#bgRim)" stroke-width="2" />
+  <rect x="15" y="9" width="34" height="11" rx="2" fill="url(#topBar)" />
+  <text x="18" y="17" fill="#0F131C" font-family="system-ui, sans-serif" font-size="7.5" font-weight="900">10</text>
+  <text x="28" y="14" fill="#0F131C" font-family="system-ui, sans-serif" font-size="3" font-weight="800">GEM</text>
+  <text x="28" y="17.5" fill="#0F131C" font-family="system-ui, sans-serif" font-size="3" font-weight="800">MINT</text>
+  <path d="M44 11L44.8 13.7L47.5 14.5L44.8 15.3L44 18L43.2 15.3L40.5 14.5L43.2 13.7L44 11Z" fill="#FFFBEB" />
+  <rect x="15" y="23" width="34" height="32" rx="2.5" fill="#090D15" stroke="#1E293B" stroke-width="1" />
+  <path d="M18.5 30.5H22.5V37.5H28.5V30.5H32.5V48.5H28.5V41H22.5V48.5H18.5V30.5Z" fill="#FFFFFF" />
+  <path d="M31.5 30.5H35.8L39 43L42.2 30.5H46.5L41 48.5H37L31.5 30.5Z" fill="url(#vColor)" />
+</svg>
