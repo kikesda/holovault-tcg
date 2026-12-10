@@ -119,6 +119,31 @@ const closeModal = () => {
   selectedCard.value = null
 }
 
+const currentModalVaultKey = computed(() => {
+  if (!selectedCard.value) return ''
+  return vault.buildVaultKey(selectedCard.value.id, {
+    langCode: selectedLang.value,
+    conditionType: conditionType.value,
+    rawCondition: selectedRaw.value,
+    gradingCompany: selectedCompany.value,
+    grade: selectedGrade.value,
+  })
+})
+
+const isCurrentInWishlist = computed(() => vault.isInWishlist(currentModalVaultKey.value))
+
+const toggleCurrentWishlist = () => {
+  if (!selectedCard.value) return
+  vault.toggleWishlist(selectedCard.value, {
+    langCode: selectedLang.value,
+    conditionType: conditionType.value,
+    rawCondition: selectedRaw.value,
+    gradingCompany: selectedCompany.value,
+    grade: selectedGrade.value,
+    customPrice: vault.toBaseEur(editablePrice.value),
+  })
+}
+
 const confirmAddToVault = () => {
   if (!selectedCard.value) return
   const hasPaid =
@@ -162,7 +187,6 @@ const gradeReferenceTable = computed(() => {
   ]
 })
 
-// Puntos históricos reales de tendencia Cardmarket escalados a la variante elegida
 const cardTrendPoints = computed(() => {
   if (!selectedCard.value) return []
   const cm = selectedCard.value.pricingRaw?.cardmarket
@@ -376,7 +400,6 @@ const getCardmarketUrl = (card) => {
   return 'https://www.cardmarket.com/es/Pokemon/Products/Search?searchString=' + query
 }
 </script>
-
 <template>
   <div class="space-y-6">
     <button
@@ -583,7 +606,6 @@ const getCardmarketUrl = (card) => {
         </button>
       </div>
     </template>
-
     <Teleport to="body">
       <div
         v-if="selectedCard"
@@ -744,7 +766,6 @@ const getCardmarketUrl = (card) => {
                 </div>
               </div>
 
-              <!-- Precios: Valor de mercado + Precio pagado (opcional) -->
               <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 <div
                   class="flex items-center justify-between rounded-xl border border-slate-800 bg-[#0D111A] px-3 py-2"
@@ -792,7 +813,6 @@ const getCardmarketUrl = (card) => {
                 </div>
               </div>
 
-              <!-- Botón desplegable para tendencia 30d -->
               <div v-if="cardTrendPoints.length > 0" class="space-y-2">
                 <button
                   type="button"
@@ -833,15 +853,30 @@ const getCardmarketUrl = (card) => {
                 </a>
               </div>
 
-              <button
-                type="button"
-                @click="confirmAddToVault"
-                class="w-full rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400 transition cursor-pointer"
-              >
-                + Guardar ({{ selectedLangFlag }} {{ selectedLang }} ·
-                {{ selectedConditionLabel }} · {{ vault.currencySymbol
-                }}{{ Number(editablePrice).toFixed(2) }})
-              </button>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  @click="toggleCurrentWishlist"
+                  :class="[
+                    'flex items-center justify-center gap-1.5 rounded-xl border px-3.5 py-2.5 text-xs font-bold transition cursor-pointer shrink-0',
+                    isCurrentInWishlist
+                      ? 'border-rose-500/60 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                      : 'border-slate-700 bg-slate-800/80 text-slate-300 hover:border-rose-500/40 hover:text-rose-300',
+                  ]"
+                >
+                  <span>{{ isCurrentInWishlist ? '❤️ En Wishlist' : '🤍 Wishlist' }}</span>
+                </button>
+
+                <button
+                  type="button"
+                  @click="confirmAddToVault"
+                  class="flex-1 rounded-xl bg-amber-500 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-400 transition cursor-pointer"
+                >
+                  + Guardar ({{ selectedLangFlag }} {{ selectedLang }} ·
+                  {{ selectedConditionLabel }} · {{ vault.currencySymbol
+                  }}{{ Number(editablePrice).toFixed(2) }})
+                </button>
+              </div>
             </div>
           </div>
         </div>

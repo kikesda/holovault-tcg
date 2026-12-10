@@ -7,6 +7,8 @@ import PriceChart from '@/components/PriceChart.vue'
 const router = useRouter()
 const vault = useVaultStore()
 
+const activeTab = ref('collection') // 'collection' | 'wishlist'
+
 const searchQuery = ref('')
 const filterSet = ref('ALL')
 const filterLang = ref('ALL')
@@ -61,9 +63,13 @@ const getCardLocalId = (card) => {
   return ''
 }
 
+const currentSourceList = computed(() =>
+  activeTab.value === 'wishlist' ? vault.wishlist : vault.cards,
+)
+
 const availableSets = computed(() => {
   const map = new Map()
-  vault.cards.forEach((c) => {
+  currentSourceList.value.forEach((c) => {
     if (c.setId && !map.has(c.setId)) {
       map.set(c.setId, c.setName || c.setId)
     }
@@ -73,7 +79,7 @@ const availableSets = computed(() => {
 
 const availableLanguages = computed(() => {
   const map = new Map()
-  vault.cards.forEach((c) => {
+  currentSourceList.value.forEach((c) => {
     if (c.language && !map.has(c.language)) {
       map.set(c.language, {
         code: c.language,
@@ -115,7 +121,7 @@ const sortDirectionLabel = computed(() => {
 })
 
 const filteredAndSortedCards = computed(() => {
-  let list = [...vault.cards]
+  let list = [...currentSourceList.value]
 
   if (searchQuery.value.trim()) {
     const q = searchQuery.value.toLowerCase().trim()
@@ -144,9 +150,11 @@ const filteredAndSortedCards = computed(() => {
   const dir = sortOrder.value === 'asc' ? 1 : -1
 
   list.sort((a, b) => {
+    const qtyA = a.quantity || 1
+    const qtyB = b.quantity || 1
     if (sortBy.value === 'value') {
-      const valA = (Number(a.price) || 0) * a.quantity
-      const valB = (Number(b.price) || 0) * b.quantity
+      const valA = (Number(a.price) || 0) * qtyA
+      const valB = (Number(b.price) || 0) * qtyB
       return (valA - valB) * dir
     }
     if (sortBy.value === 'name') {
@@ -170,7 +178,7 @@ const filteredAndSortedCards = computed(() => {
       return rawA.localeCompare(rawB) * dir
     }
     if (sortBy.value === 'quantity') {
-      return (a.quantity - b.quantity) * dir
+      return (qtyA - qtyB) * dir
     }
     return 0
   })
@@ -180,40 +188,86 @@ const filteredAndSortedCards = computed(() => {
 
 const filteredTotalValue = computed(() =>
   filteredAndSortedCards.value.reduce(
-    (acc, item) => acc + (Number(item.price) || 0) * item.quantity,
+    (acc, item) => acc + (Number(item.price) || 0) * (item.quantity || 1),
     0,
   ),
 )
-</script>
 
+const switchTab = (tab) => {
+  activeTab.value = tab
+  resetFilters()
+}
+</script>
 <template>
   <div class="space-y-4">
-    <!-- Banner compacto integrado: Resumen + Gráfica en una altura reducida -->
     <div
       class="grid grid-cols-1 gap-4 rounded-2xl border border-slate-800/80 bg-gradient-to-r from-[#131824] via-[#171E2E] to-[#121622] p-4 sm:px-5 lg:grid-cols-12 lg:items-center"
     >
-      <!-- Columna izquierda: Navegación, título y métricas -->
       <div class="space-y-3 lg:col-span-7">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <div class="flex items-center gap-3">
-            <h1 class="text-xl font-bold text-white sm:text-2xl">My Collection</h1>
-            <span
-              class="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-400"
+          <div
+            class="flex items-center gap-1.5 rounded-xl border border-slate-800 bg-[#0D111A] p-1"
+          >
+            <button
+              type="button"
+              @click="switchTab('collection')"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer',
+                activeTab === 'collection'
+                  ? 'bg-amber-500 text-slate-950 shadow'
+                  : 'text-slate-400 hover:text-white',
+              ]"
             >
-              {{ vault.currency }}
-            </span>
+              <span>📦 Mi Colección</span>
+              <span
+                :class="[
+                  'rounded-md px-1.5 py-0.2 text-[10px]',
+                  activeTab === 'collection'
+                    ? 'bg-slate-950/20 text-slate-950'
+                    : 'bg-slate-800 text-slate-300',
+                ]"
+              >
+                {{ vault.totalCards }}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              @click="switchTab('wishlist')"
+              :class="[
+                'flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer',
+                activeTab === 'wishlist'
+                  ? 'bg-rose-500 text-white shadow'
+                  : 'text-slate-400 hover:text-white',
+              ]"
+            >
+              <span>❤️ Wishlist</span>
+              <span
+                :class="[
+                  'rounded-md px-1.5 py-0.2 text-[10px]',
+                  activeTab === 'wishlist'
+                    ? 'bg-black/25 text-white'
+                    : 'bg-slate-800 text-slate-300',
+                ]"
+              >
+                {{ vault.wishlistCount }}
+              </span>
+            </button>
           </div>
 
           <button
             type="button"
             @click="router.push('/')"
-            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0D111A] px-3 py-1 text-[11px] font-medium text-slate-300 hover:border-amber-500/50 hover:text-white transition cursor-pointer"
+            class="inline-flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0D111A] px-3 py-1.5 text-[11px] font-medium text-slate-300 hover:border-amber-500/50 hover:text-white transition cursor-pointer"
           >
             ← Explorar expansiones
           </button>
         </div>
 
-        <div class="grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-2.5 sm:grid-cols-4">
+        <div
+          v-if="activeTab === 'collection'"
+          class="grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-2.5 sm:grid-cols-4"
+        >
           <div>
             <p class="text-[10px] uppercase tracking-wider text-slate-400">Valor Mercado</p>
             <p class="text-base sm:text-lg font-bold text-emerald-400">
@@ -245,12 +299,32 @@ const filteredTotalValue = computed(() =>
             <p class="text-base sm:text-lg font-bold text-white">{{ vault.totalCards }}</p>
           </div>
         </div>
+
+        <div
+          v-else
+          class="grid grid-cols-2 gap-3 border-t border-slate-800/80 pt-2.5 sm:grid-cols-3"
+        >
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Coste Estimado Total</p>
+            <p class="text-base sm:text-lg font-bold text-rose-400">
+              {{ vault.formatPrice(vault.wishlistTotalValue) }}
+            </p>
+          </div>
+          <div>
+            <p class="text-[10px] uppercase tracking-wider text-slate-400">Cartas Buscadas</p>
+            <p class="text-base sm:text-lg font-bold text-white">{{ vault.wishlistCount }}</p>
+          </div>
+          <div class="col-span-2 sm:col-span-1 flex items-center">
+            <p class="text-[11px] text-slate-400">
+              Cuando consigas una, márcala como comprada para sumarla a tu cartera.
+            </p>
+          </div>
+        </div>
       </div>
 
-      <!-- Columna derecha: Gráfica compacta -->
       <div v-if="vault.cards.length > 0" class="lg:col-span-5">
         <PriceChart
-          title="Evolución"
+          title="Evolución Portafolio"
           :points="portfolioChartPoints"
           :ranges="['7D', '1M', '6M', '1A', 'Todo']"
           default-range="Todo"
@@ -260,12 +334,22 @@ const filteredTotalValue = computed(() =>
     </div>
 
     <div
-      v-if="vault.cards.length === 0"
+      v-if="currentSourceList.length === 0"
       class="rounded-2xl border border-dashed border-slate-800 bg-[#121620] p-12 text-center"
     >
-      <p class="text-base font-semibold text-slate-300">Tu colección está vacía todavía</p>
+      <p class="text-base font-semibold text-slate-300">
+        {{
+          activeTab === 'collection'
+            ? 'Tu colección está vacía todavía'
+            : 'Tu lista de deseados está vacía'
+        }}
+      </p>
       <p class="mt-1 text-sm text-slate-500">
-        Entra en cualquier expansión para añadir tus cartas indicando su idioma y estado o gradeo.
+        {{
+          activeTab === 'collection'
+            ? 'Entra en cualquier expansión para añadir tus cartas indicando su idioma y estado o gradeo.'
+            : 'Abre cualquier carta en una expansión y pulsa "🤍 Wishlist" para seguir las que quieres conseguir.'
+        }}
       </p>
       <button
         type="button"
@@ -335,7 +419,9 @@ const filteredTotalValue = computed(() =>
                 <option value="name" class="bg-[#0D111A]">Orden: Nombre</option>
                 <option value="number" class="bg-[#0D111A]">Orden: Nº Carta</option>
                 <option value="set" class="bg-[#0D111A]">Orden: Colección</option>
-                <option value="quantity" class="bg-[#0D111A]">Orden: Cantidad</option>
+                <option v-if="activeTab === 'collection'" value="quantity" class="bg-[#0D111A]">
+                  Orden: Cantidad
+                </option>
               </select>
 
               <button
@@ -406,7 +492,7 @@ const filteredTotalValue = computed(() =>
           @click="resetFilters"
           class="mt-3 rounded-xl border border-amber-500/40 bg-amber-500/15 px-4 py-2 text-xs font-semibold text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition cursor-pointer"
         >
-          Ver toda mi colección
+          Ver toda la lista
         </button>
       </div>
 
@@ -445,13 +531,24 @@ const filteredTotalValue = computed(() =>
             </div>
 
             <span
+              v-if="activeTab === 'collection'"
               class="absolute top-2 right-2 rounded-lg bg-amber-500 px-2 py-0.5 text-xs font-bold text-slate-950 shadow"
             >
               x{{ card.quantity }}
             </span>
+            <span
+              v-else
+              class="absolute top-2 right-2 rounded-lg bg-rose-500 px-2 py-0.5 text-[10px] font-bold text-white shadow"
+            >
+              ❤️ Buscada
+            </span>
 
             <span
-              v-if="getCardProfit(card) !== null && getCardProfit(card) !== 0"
+              v-if="
+                activeTab === 'collection' &&
+                getCardProfit(card) !== null &&
+                getCardProfit(card) !== 0
+              "
               :class="[
                 'absolute bottom-2 right-2 rounded-md px-1.5 py-0.5 text-[10px] font-extrabold shadow',
                 getCardProfit(card) > 0
@@ -474,71 +571,93 @@ const filteredTotalValue = computed(() =>
               <div class="flex items-center justify-between gap-1">
                 <h3 class="truncate text-xs font-semibold text-white">{{ card.name }}</h3>
                 <span class="shrink-0 text-xs font-bold text-emerald-400">
-                  {{ vault.formatPrice(card.price * card.quantity) }}
+                  {{ vault.formatPrice(card.price * (card.quantity || 1)) }}
                 </span>
               </div>
             </div>
 
-            <div
-              class="flex items-center justify-between rounded-lg bg-[#0D111A] px-2 py-1 text-[11px] text-slate-400"
-            >
-              <span>Mercado ({{ vault.currencySymbol }}):</span>
-              <input
-                type="number"
-                step="0.10"
-                min="0"
-                :value="vault.convertAmount(card.price)"
-                @blur="handlePriceEdit(card.vaultKey || card.id, $event.target.value)"
-                @keyup.enter="$event.target.blur()"
-                class="w-16 bg-transparent text-right font-semibold text-emerald-300 focus:text-amber-300 focus:outline-none"
-              />
-            </div>
-
-            <div
-              class="flex items-center justify-between rounded-lg bg-[#0D111A] px-2 py-1 text-[11px] text-slate-400"
-            >
-              <span>Pagado ({{ vault.currencySymbol }}):</span>
-              <input
-                type="number"
-                step="0.10"
-                min="0"
-                placeholder="Opcional"
-                :value="
-                  card.purchasePrice !== null && card.purchasePrice !== undefined
-                    ? vault.convertAmount(card.purchasePrice)
-                    : ''
-                "
-                @blur="handlePaidEdit(card.vaultKey || card.id, $event.target.value)"
-                @keyup.enter="$event.target.blur()"
-                class="w-16 bg-transparent text-right font-semibold text-amber-300 placeholder-slate-600 focus:outline-none"
-              />
-            </div>
-
-            <div class="flex items-center gap-1.5">
-              <button
-                type="button"
-                @click="vault.removeCard(card.vaultKey || card.id)"
-                class="flex-1 rounded-lg border border-slate-700 bg-slate-800 py-1.5 text-xs font-semibold text-slate-300 hover:border-red-500/50 hover:bg-red-500/20 hover:text-red-300 transition cursor-pointer"
+            <template v-if="activeTab === 'collection'">
+              <div
+                class="flex items-center justify-between rounded-lg bg-[#0D111A] px-2 py-1 text-[11px] text-slate-400"
               >
-                − Quitar
-              </button>
-              <button
-                type="button"
-                @click="
-                  vault.addCard(card, {
-                    langCode: card.language || 'ES',
-                    conditionType: card.conditionType || 'raw',
-                    rawCondition: card.rawCondition || 'NM',
-                    gradingCompany: card.gradingCompany || 'PSA',
-                    grade: card.grade || '10',
-                    customPrice: card.price,
-                  })
-                "
-                class="flex-1 rounded-lg border border-amber-500/30 bg-amber-500/15 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition cursor-pointer"
+                <span>Mercado ({{ vault.currencySymbol }}):</span>
+                <input
+                  type="number"
+                  step="0.10"
+                  min="0"
+                  :value="vault.convertAmount(card.price)"
+                  @blur="handlePriceEdit(card.vaultKey || card.id, $event.target.value)"
+                  @keyup.enter="$event.target.blur()"
+                  class="w-16 bg-transparent text-right font-semibold text-emerald-300 focus:text-amber-300 focus:outline-none"
+                />
+              </div>
+
+              <div
+                class="flex items-center justify-between rounded-lg bg-[#0D111A] px-2 py-1 text-[11px] text-slate-400"
               >
-                + Otra
-              </button>
-            </div>
+                <span>Pagado ({{ vault.currencySymbol }}):</span>
+                <input
+                  type="number"
+                  step="0.10"
+                  min="0"
+                  placeholder="Opcional"
+                  :value="
+                    card.purchasePrice !== null && card.purchasePrice !== undefined
+                      ? vault.convertAmount(card.purchasePrice)
+                      : ''
+                  "
+                  @blur="handlePaidEdit(card.vaultKey || card.id, $event.target.value)"
+                  @keyup.enter="$event.target.blur()"
+                  class="w-16 bg-transparent text-right font-semibold text-amber-300 placeholder-slate-600 focus:outline-none"
+                />
+              </div>
+
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  @click="vault.removeCard(card.vaultKey || card.id)"
+                  class="flex-1 rounded-lg border border-slate-700 bg-slate-800 py-1.5 text-xs font-semibold text-slate-300 hover:border-red-500/50 hover:bg-red-500/20 hover:text-red-300 transition cursor-pointer"
+                >
+                  − Quitar
+                </button>
+                <button
+                  type="button"
+                  @click="
+                    vault.addCard(card, {
+                      langCode: card.language || 'ES',
+                      conditionType: card.conditionType || 'raw',
+                      rawCondition: card.rawCondition || 'NM',
+                      gradingCompany: card.gradingCompany || 'PSA',
+                      grade: card.grade || '10',
+                      customPrice: card.price,
+                    })
+                  "
+                  class="flex-1 rounded-lg border border-amber-500/30 bg-amber-500/15 py-1.5 text-xs font-semibold text-amber-300 hover:bg-amber-500 hover:text-slate-950 transition cursor-pointer"
+                >
+                  + Otra
+                </button>
+              </div>
+            </template>
+
+            <template v-else>
+              <div class="flex items-center gap-1.5 pt-1">
+                <button
+                  type="button"
+                  @click="vault.removeFromWishlist(card.vaultKey)"
+                  class="rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-slate-300 hover:border-red-500/50 hover:bg-red-500/20 hover:text-red-300 transition cursor-pointer"
+                  title="Eliminar de wishlist"
+                >
+                  ✕
+                </button>
+                <button
+                  type="button"
+                  @click="vault.moveWishlistToCollection(card.vaultKey)"
+                  class="flex-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500 hover:text-slate-950 transition cursor-pointer"
+                >
+                  ✓ Ya la tengo
+                </button>
+              </div>
+            </template>
           </div>
         </div>
       </div>

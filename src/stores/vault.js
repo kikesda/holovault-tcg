@@ -36,6 +36,9 @@ export const useVaultStore = defineStore('vault', () => {
   const saved = localStorage.getItem('holovault_cards')
   const cards = ref(saved ? JSON.parse(saved) : [])
 
+  const savedWishlist = localStorage.getItem('holovault_wishlist')
+  const wishlist = ref(savedWishlist ? JSON.parse(savedWishlist) : [])
+
   const savedHistory = localStorage.getItem('holovault_history')
   const portfolioHistory = ref(savedHistory ? JSON.parse(savedHistory) : [])
 
@@ -55,6 +58,14 @@ export const useVaultStore = defineStore('vault', () => {
     (newVal) => {
       localStorage.setItem('holovault_cards', JSON.stringify(newVal))
       recordPortfolioSnapshot()
+    },
+    { deep: true },
+  )
+
+  watch(
+    wishlist,
+    (newVal) => {
+      localStorage.setItem('holovault_wishlist', JSON.stringify(newVal))
     },
     { deep: true },
   )
@@ -96,12 +107,10 @@ export const useVaultStore = defineStore('vault', () => {
 
   const totalCards = computed(() => cards.value.reduce((acc, item) => acc + item.quantity, 0))
 
-  // Valor actual de mercado de toda la colección
   const totalValue = computed(() =>
     cards.value.reduce((acc, item) => acc + (Number(item.price) || 0) * item.quantity, 0),
   )
 
-  // Dinero total invertido (usa purchasePrice si existe, si no el precio de mercado)
   const totalInvested = computed(() =>
     cards.value.reduce((acc, item) => {
       const paid =
@@ -112,16 +121,19 @@ export const useVaultStore = defineStore('vault', () => {
     }, 0),
   )
 
-  // Ganancia o pérdida neta en EUR
   const totalProfit = computed(() => Number((totalValue.value - totalInvested.value).toFixed(2)))
 
-  // Porcentaje de rentabilidad (ROI)
   const profitPercentage = computed(() => {
     if (totalInvested.value <= 0) return 0
     return Number(((totalProfit.value / totalInvested.value) * 100).toFixed(1))
   })
 
-  // Guarda una foto diaria del valor e inversión de la colección para la gráfica
+  // Métricas de Wishlist
+  const wishlistCount = computed(() => wishlist.value.length)
+  const wishlistTotalValue = computed(() =>
+    wishlist.value.reduce((acc, item) => acc + (Number(item.price) || 0), 0),
+  )
+
   function recordPortfolioSnapshot() {
     const today = new Date().toISOString().slice(0, 10)
     const entry = {
@@ -154,6 +166,16 @@ export const useVaultStore = defineStore('vault', () => {
     return Number((base * langObj.factor * condFactor).toFixed(2))
   }
 
+  function buildVaultKey(cardId, options = {}) {
+    const langCode = options.langCode || lastSelectedLang.value || 'ES'
+    const conditionType = options.conditionType || 'raw'
+    const rawCondition = options.rawCondition || 'NM'
+    const gradingCompany = options.gradingCompany || 'PSA'
+    const grade = options.grade || '10'
+    const conditionTag = conditionType === 'graded' ? `${gradingCompany} ${grade}` : rawCondition
+    return `${cardId}_${langCode}_${conditionTag.replace(/\s+/g, '')}`
+  }
+
   function addCard(card, options = {}) {
     const langCode = options.langCode || lastSelectedLang.value || 'ES'
     const conditionType = options.conditionType || 'raw'
@@ -163,10 +185,8 @@ export const useVaultStore = defineStore('vault', () => {
 
     const langInfo = LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0]
     const conditionTag = conditionType === 'graded' ? `${gradingCompany} ${grade}` : rawCondition
-
     const vaultKey = `${card.id}_${langCode}_${conditionTag.replace(/\s+/g, '')}`
 
-    // Valor de mercado estimado de la carta
     const marketPrice =
       options.customPrice !== undefined &&
       options.customPrice !== null &&
@@ -182,7 +202,6 @@ export const useVaultStore = defineStore('vault', () => {
             grade,
           )
 
-    // Precio real que pagó el usuario (null si lo deja vacío)
     const hasPaidInput =
       options.purchasePrice !== undefined &&
       options.purchasePrice !== null &&
@@ -231,6 +250,9 @@ export const useVaultStore = defineStore('vault', () => {
         quantity: 1,
       })
     }
+
+    // Si estaba en la wishlist, la retiramos automáticamente al conseguirla
+    removeFromWishlist(vaultKey)
   }
 
   function removeCard(vaultKey) {
@@ -262,6 +284,86 @@ export const useVaultStore = defineStore('vault', () => {
     }
   }
 
+  // --- ACCIONES DE WISHLIST ---
+  function isInWishlist(vaultKey) {
+    return wishlist.value.some((w) => w.vaultKey === vaultKey)
+  }
+
+  function toggleWishlist(card, options = {}) {
+    const langCode = options.langCode || lastSelectedLang.value || 'ES'
+    const conditionType = options.conditionType || 'raw'
+    const rawCondition = options.rawCondition || 'NM'
+    const gradingCompany = options.gradingCompany || 'PSA'
+    const grade = options.grade || '10'
+
+    const langInfo = LANGUAGES.find((l) => l.code === langCode) || LANGUAGES[0]
+    const conditionTag = conditionType === 'graded' ? `${gradingCompany} ${grade}` : rawCondition
+    const vaultKey = `${card.id}_${langCode}_${conditionTag.replace(/\s+/g, '')}`
+
+    const existingIdx = wishlist.value.findIndex((w) => w.vaultKey === vaultKey)
+    if (existingIdx !== -1) {
+      wishlist.value.splice(existingIdx, 1)
+      return false
+    }
+
+    const marketPrice =
+      options.customPrice !== undefined &&
+      options.customPrice !== null &&
+      options.customPrice !== '' &&
+      !isNaN(Number(options.customPrice))
+        ? Number(Number(options.customPrice).toFixed(2))
+        : calculateSuggestedPrice(
+            card.price,
+            langCode,
+            conditionType,
+            rawCondition,
+            gradingCompany,
+            grade,
+          )
+
+    wishlist.value.push({
+      vaultKey,
+      id: card.id,
+      localId: card.localId || '',
+      name: card.name,
+      image: card.image,
+      setId: card.setId,
+      setName: card.setName,
+      rarity: card.rarity || 'Standard',
+      language: langInfo.code,
+      languageName: langInfo.name,
+      languageFlag: langInfo.flag,
+      conditionType,
+      conditionTag,
+      rawCondition,
+      gradingCompany: conditionType === 'graded' ? gradingCompany : null,
+      grade: conditionType === 'graded' ? grade : null,
+      price: marketPrice,
+      addedAt: new Date().toISOString(),
+    })
+    return true
+  }
+
+  function removeFromWishlist(vaultKey) {
+    const idx = wishlist.value.findIndex((w) => w.vaultKey === vaultKey || w.id === vaultKey)
+    if (idx !== -1) {
+      wishlist.value.splice(idx, 1)
+    }
+  }
+
+  function moveWishlistToCollection(vaultKey) {
+    const item = wishlist.value.find((w) => w.vaultKey === vaultKey)
+    if (!item) return
+    addCard(item, {
+      langCode: item.language,
+      conditionType: item.conditionType,
+      rawCondition: item.rawCondition,
+      gradingCompany: item.gradingCompany,
+      grade: item.grade,
+      customPrice: item.price,
+    })
+  }
+
   function getCardQuantity(cardId) {
     return cards.value.filter((c) => c.id === cardId).reduce((acc, c) => acc + c.quantity, 0)
   }
@@ -273,6 +375,7 @@ export const useVaultStore = defineStore('vault', () => {
 
   return {
     cards,
+    wishlist,
     portfolioHistory,
     currency,
     currencySymbol,
@@ -282,15 +385,22 @@ export const useVaultStore = defineStore('vault', () => {
     totalInvested,
     totalProfit,
     profitPercentage,
+    wishlistCount,
+    wishlistTotalValue,
     setCurrency,
     convertAmount,
     toBaseEur,
     formatPrice,
     calculateSuggestedPrice,
+    buildVaultKey,
     addCard,
     removeCard,
     updateCardPrice,
     updatePurchasePrice,
+    isInWishlist,
+    toggleWishlist,
+    removeFromWishlist,
+    moveWishlistToCollection,
     getCardQuantity,
     getSetOwnedCount,
   }
