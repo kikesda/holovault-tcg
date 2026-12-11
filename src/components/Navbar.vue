@@ -186,7 +186,7 @@ const activeGame = ref('pokemon')
         <button
           type="button"
           @click="$emit('open-search')"
-          class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-[#161B26] px-3.5 py-2 text-xs text-slate-400 hover:border-amber-500/50 hover:text-slate-200 transition cursor-pointer"
+          class="flex w-full items-center justify-between rounded-xl border border-slate-800 bg-[#131823] px-3.5 py-2 text-xs text-slate-400 hover:border-amber-500/40 hover:text-slate-200 transition cursor-text"
         >
           <span class="flex items-center gap-2">
             <svg class="h-3.5 w-3.5 text-slate-500" viewBox="0 0 20 20" fill="currentColor">

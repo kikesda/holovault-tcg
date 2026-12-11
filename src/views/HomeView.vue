@@ -57,7 +57,7 @@ const openSet = (setId) => {
 <template>
   <div class="space-y-8">
     <section
-      class="rounded-2xl border border-slate-800/80 bg-gradient-to-r from-[#131824] via-[#161C2B] to-[#121622] p-6 shadow-lg"
+      class="rounded-2xl border border-amber-500/20 bg-gradient-to-r from-[#131824]/90 via-[#161C2B]/90 to-[#121622]/90 p-6 shadow-lg backdrop-blur-sm"
     >
       <div class="flex flex-col justify-between gap-6 md:flex-row md:items-center">
         <div>
@@ -70,10 +70,7 @@ const openSet = (setId) => {
           <h1 class="mt-1 text-2xl font-bold text-white sm:text-3xl">
             Explora Colecciones y Expansiones
           </h1>
-          <p class="mt-1 text-sm text-slate-400">
-            Haz clic en cualquier expansión para ver todas sus cartas con precios reales de
-            Cardmarket y eBay.
-          </p>
+          <p class="mt-1 text-sm text-slate-400">Precios reales de eBay y Cardmarket.</p>
         </div>
 
         <div
@@ -82,7 +79,7 @@ const openSet = (setId) => {
           <div>
             <p class="text-xs text-slate-400">Valor Estimado</p>
             <p class="mt-1 text-xl font-bold text-emerald-400">
-              €{{ vault.totalValue.toFixed(2) }}
+              {{ vault.formatPrice(vault.totalValue) }}
             </p>
           </div>
           <div>
@@ -112,7 +109,7 @@ const openSet = (setId) => {
             'rounded-xl px-3.5 py-1.5 text-xs font-medium transition cursor-pointer',
             selectedSeries === series
               ? 'bg-amber-500 text-slate-950 font-semibold shadow-md shadow-amber-500/20'
-              : 'border border-slate-800 bg-[#141923] text-slate-300 hover:border-slate-700 hover:text-white',
+              : 'border border-slate-800 bg-[#141923] text-slate-300 hover:border-amber-500/40 hover:text-white',
           ]"
         >
           {{ series === 'All' ? 'Todas las expansiones' : series }}
@@ -140,7 +137,7 @@ const openSet = (setId) => {
         v-for="set in filteredSets"
         :key="set.id"
         @click="openSet(set.id)"
-        class="group relative flex flex-col justify-between rounded-2xl border border-slate-800/80 bg-[#131823] p-5 transition duration-200 hover:-translate-y-1 hover:border-amber-500/50 hover:bg-[#171D2B] hover:shadow-xl hover:shadow-black/40 cursor-pointer"
+        class="group relative flex flex-col justify-between rounded-2xl border border-amber-500/25 bg-[#131823] p-5 transition duration-200 hover:-translate-y-1 hover:border-amber-400/85 hover:bg-[#171D2B] hover:shadow-xl hover:shadow-black/40 cursor-pointer"
       >
         <div class="flex items-center justify-between">
           <span
