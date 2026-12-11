@@ -11,10 +11,8 @@ const isSearchOpen = ref(false)
   <div
     class="relative min-h-screen bg-[#0B0E14] text-slate-100 font-sans selection:bg-amber-500/30 overflow-x-hidden"
   >
-    <!-- Resplandor dorado superior sutil hasta Expansiones Oficiales -->
     <div
-      aria-hidden="true"
-      class="pointer-events-none absolute inset-x-0 top-0 h-[680px]"
+      class="pointer-events-none fixed inset-0 z-0"
       style="
         background: radial-gradient(
           ellipse 120% 62% at 50% 12%,
@@ -28,7 +26,7 @@ const isSearchOpen = ref(false)
     <div class="relative z-10">
       <Navbar @open-search="isSearchOpen = true" />
 
-      <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <main class="mx-auto max-w-7xl px-4 py-5 sm:px-6">
         <RouterView />
       </main>
     </div>

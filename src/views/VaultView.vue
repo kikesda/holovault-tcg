@@ -3,12 +3,13 @@ import { ref, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useVaultStore } from '@/stores/vault'
 import PriceChart from '@/components/PriceChart.vue'
+import CardDetailModal from '@/components/CardDetailModal.vue'
 
 const router = useRouter()
 const vault = useVaultStore()
 
 const activeTab = ref('collection') // 'collection' | 'wishlist'
-
+const wishlistAcquireCard = ref(null)
 const searchQuery = ref('')
 const filterSet = ref('ALL')
 const filterLang = ref('ALL')
@@ -651,7 +652,7 @@ const switchTab = (tab) => {
                 </button>
                 <button
                   type="button"
-                  @click="vault.moveWishlistToCollection(card.vaultKey)"
+                  @click="wishlistAcquireCard = card"
                   class="flex-1 rounded-lg bg-emerald-500/20 border border-emerald-500/40 py-1.5 text-xs font-bold text-emerald-300 hover:bg-emerald-500 hover:text-slate-950 transition cursor-pointer"
                 >
                   ✓ Ya la tengo
@@ -662,5 +663,11 @@ const switchTab = (tab) => {
         </div>
       </div>
     </template>
+
+    <CardDetailModal
+      :card="wishlistAcquireCard"
+      mode="acquire"
+      @close="wishlistAcquireCard = null"
+    />
   </div>
 </template>

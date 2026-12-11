@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useVaultStore } from '@/stores/vault'
+import { fetchAllSets, getSetLogoCandidates } from '@/services/tcgdex'
 
 const router = useRouter()
 const vault = useVaultStore()
@@ -10,21 +11,67 @@ const sets = ref([])
 const loading = ref(true)
 const error = ref(null)
 const selectedSeries = ref('All')
+const setSearch = ref('')
+
+const SERIES_ORDER = [
+  'All',
+  'Mega Evolution',
+  'Scarlet & Violet',
+  'Sword & Shield',
+  'Sun & Moon',
+  'XY',
+  'Black & White',
+  'HGSS / Platinum / DP',
+  'Clásicas / Vintage',
+  'Trainer Kits & Promos',
+]
+
+const resolveSeriesFromSetId = (rawId, rawName = '') => {
+  const id = String(rawId || '').toLowerCase()
+  const name = String(rawName || '').toLowerCase()
+
+  if (
+    name.includes('trainer kit') ||
+    name.includes('mcdonald') ||
+    name.includes('my first battle') ||
+    name.includes('jumbo') ||
+    name.includes('sample') ||
+    name.includes('creator pack') ||
+    name.includes('promotional') ||
+    name.includes('misc')
+  ) {
+    return 'Trainer Kits & Promos'
+  }
+
+  if (/^me\d|^mep$/.test(id)) return 'Mega Evolution'
+  if (/^sv\d|^svpt|^svp$|^sve$/.test(id)) return 'Scarlet & Violet'
+  if (/^swsh\d|^swshp|^cel25/.test(id)) return 'Sword & Shield'
+  if (/^sm\d|^smp$|^det1$|^sma$/.test(id)) return 'Sun & Moon'
+  if (/^xy\d|^xyp$|^g1|^dc1$/.test(id)) return 'XY'
+  if (/^bw\d|^bwp$|^dv1$|^rc$/.test(id)) return 'Black & White'
+  if (/^(hgss|col|pl|dp)\d|^(hgssp|dpp)$/.test(id)) return 'HGSS / Platinum / DP'
+  if (/^(ex|np|pop|ecard|neo|gym|base|si|lc|tr)\d?|^(basep|bp|bog)$/.test(id)) {
+    return 'Clásicas / Vintage'
+  }
+  return 'Trainer Kits & Promos'
+}
 
 onMounted(async () => {
   try {
-    const response = await fetch('https://api.tcgdex.net/v2/en/sets')
-    if (!response.ok) throw new Error('Error al conectar con TCGdex')
-    const data = await response.json()
+    const data = await fetchAllSets()
 
-    sets.value = data.reverse().map((set) => ({
-      id: set.id,
-      name: set.name,
-      series: set.serie?.name || 'Especiales / Otros',
-      total: set.cardCount?.total || 0,
-      logo: set.logo ? `${set.logo}.png` : null,
-      symbol: set.symbol ? `${set.symbol}.png` : null,
-    }))
+    sets.value = data.map((set) => {
+      const logoCandidates = getSetLogoCandidates(set.id, set.logo)
+      return {
+        id: set.id,
+        name: set.name,
+        series: set.serie?.name || resolveSeriesFromSetId(set.id, set.name),
+        total: set.cardCount?.total || 0,
+        logoCandidates,
+        logoIndex: 0,
+        symbol: set.symbol ? `${set.symbol}.png` : null,
+      }
+    })
   } catch (err) {
     error.value = 'No se pudieron cargar las expansiones. Revisa tu conexión.'
     console.error(err)
@@ -33,14 +80,44 @@ onMounted(async () => {
   }
 })
 
-const availableSeries = computed(() => {
-  const unique = [...new Set(sets.value.map((set) => set.series))]
-  return ['All', ...unique]
+const getCurrentLogo = (set) => {
+  return set.logoCandidates[set.logoIndex] || null
+}
+
+const handleLogoError = (set) => {
+  set.logoIndex += 1
+}
+
+const seriesWithCounts = computed(() => {
+  const counts = new Map()
+  sets.value.forEach((s) => {
+    counts.set(s.series, (counts.get(s.series) || 0) + 1)
+  })
+
+  return SERIES_ORDER.filter((name) => name === 'All' || (counts.get(name) || 0) > 0).map(
+    (name) => ({
+      name,
+      label: name === 'All' ? 'Todas las expansiones' : name,
+      count: name === 'All' ? sets.value.length : counts.get(name) || 0,
+    }),
+  )
 })
 
 const filteredSets = computed(() => {
-  if (selectedSeries.value === 'All') return sets.value
-  return sets.value.filter((set) => set.series === selectedSeries.value)
+  let list = sets.value
+
+  if (selectedSeries.value !== 'All') {
+    list = list.filter((set) => set.series === selectedSeries.value)
+  }
+
+  if (setSearch.value.trim()) {
+    const q = setSearch.value.toLowerCase().trim()
+    list = list.filter(
+      (set) => set.name.toLowerCase().includes(q) || set.id.toLowerCase().includes(q),
+    )
+  }
+
+  return list
 })
 
 const getProgressPercent = (set) => {
@@ -55,9 +132,9 @@ const openSet = (setId) => {
 </script>
 
 <template>
-  <div class="space-y-8">
+  <div class="space-y-6">
     <section
-      class="rounded-2xl border border-amber-500/20 bg-gradient-to-r from-[#131824]/90 via-[#161C2B]/90 to-[#121622]/90 p-6 shadow-lg backdrop-blur-sm"
+      class="rounded-2xl border border-amber-500/20 bg-gradient-to-r from-[#131824]/90 via-[#161C2B]/90 to-[#121622]/90 p-5 sm:p-6 shadow-lg backdrop-blur-sm"
     >
       <div class="flex flex-col justify-between gap-6 md:flex-row md:items-center">
         <div>
@@ -94,25 +171,44 @@ const openSet = (setId) => {
       </div>
     </section>
 
-    <section class="space-y-4">
-      <div class="flex items-center justify-between">
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-center gap-3">
         <h2 class="text-lg font-semibold text-white">Expansiones Oficiales</h2>
-        <span class="text-xs text-slate-400">Mostrando {{ filteredSets.length }} expansiones</span>
+        <span class="text-xs text-slate-400">
+          Mostrando {{ filteredSets.length }} expansiones
+        </span>
+        <input
+          v-model="setSearch"
+          type="text"
+          placeholder="Filtrar expansión por nombre o ID (ej: 151, sv04)..."
+          class="w-full sm:w-72 rounded-xl border border-slate-800 bg-[#131823] px-3.5 py-2 text-xs text-slate-200 placeholder-slate-500 focus:border-amber-500/60 focus:outline-none"
+        />
       </div>
 
       <div class="flex flex-wrap gap-2">
         <button
-          v-for="series in availableSeries"
-          :key="series"
-          @click="selectedSeries = series"
+          v-for="item in seriesWithCounts"
+          :key="item.name"
+          type="button"
+          @click="selectedSeries = item.name"
           :class="[
-            'rounded-xl px-3.5 py-1.5 text-xs font-medium transition cursor-pointer',
-            selectedSeries === series
+            'inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium transition cursor-pointer',
+            selectedSeries === item.name
               ? 'bg-amber-500 text-slate-950 font-semibold shadow-md shadow-amber-500/20'
               : 'border border-slate-800 bg-[#141923] text-slate-300 hover:border-amber-500/40 hover:text-white',
           ]"
         >
-          {{ series === 'All' ? 'Todas las expansiones' : series }}
+          <span>{{ item.label }}</span>
+          <span
+            :class="[
+              'rounded-md px-1.5 py-0.2 text-[10px] font-bold',
+              selectedSeries === item.name
+                ? 'bg-slate-950/20 text-slate-950'
+                : 'bg-slate-800 text-slate-400',
+            ]"
+          >
+            {{ item.count }}
+          </span>
         </button>
       </div>
     </section>
@@ -156,12 +252,12 @@ const openSet = (setId) => {
 
         <div class="my-5 flex h-24 items-center justify-center px-2">
           <img
-            v-if="set.logo"
-            :src="set.logo"
+            v-if="getCurrentLogo(set)"
+            :src="getCurrentLogo(set)"
             :alt="set.name"
             loading="lazy"
             class="max-h-full max-w-full object-contain drop-shadow-md transition duration-300 group-hover:scale-105"
-            @error="$event.target.style.display = 'none'"
+            @error="handleLogoError(set)"
           />
           <span
             v-else

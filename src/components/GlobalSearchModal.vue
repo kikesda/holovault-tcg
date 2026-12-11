@@ -161,6 +161,13 @@ const goToVault = () => {
   router.push('/vault')
 }
 
+const goToAllSearchResults = () => {
+  const q = globalQuery.value.trim()
+  if (q.length < 2) return
+  emit('close')
+  router.push({ path: '/search', query: { q } })
+}
+
 const goToCardInSet = (card) => {
   const parts = String(card.id || '').split('-')
   const setId = parts.length > 1 ? parts.slice(0, -1).join('-') : ''
@@ -194,6 +201,7 @@ const goToCardInSet = (card) => {
             ref="searchInputRef"
             v-model="globalQuery"
             type="text"
+            @keyup.enter="goToAllSearchResults"
             placeholder="Ej: Charizard, Charizard 006, Charizard ex, 151..."
             class="w-full bg-transparent text-sm text-white placeholder-slate-500 focus:outline-none"
           />
@@ -296,34 +304,48 @@ const goToCardInSet = (card) => {
               No se encontraron cartas con "{{ globalQuery }}"
             </div>
 
-            <div v-else class="grid grid-cols-1 gap-1 sm:grid-cols-2">
+            <div v-else class="space-y-2">
+              <!-- Línea destacada justo antes del primer resultado individual -->
               <button
-                v-for="card in apiCardResults"
-                :key="card.id"
                 type="button"
-                @click="goToCardInSet(card)"
-                class="flex items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-slate-800/70 transition cursor-pointer"
+                @click="goToAllSearchResults"
+                class="flex w-full items-center justify-between rounded-xl border border-amber-500/35 bg-amber-500/10 px-3.5 py-2.5 text-left transition hover:border-amber-400 hover:bg-amber-500/20 cursor-pointer"
               >
-                <img
-                  v-if="card.image"
-                  :src="card.image + '/low.png'"
-                  :alt="card.name"
-                  loading="lazy"
-                  class="h-11 w-8 rounded object-cover bg-slate-900 shrink-0"
-                />
-                <div
-                  v-else
-                  class="flex h-11 w-8 items-center justify-center rounded border border-slate-700 bg-slate-800 text-[9px] font-bold text-slate-400 shrink-0"
-                >
-                  TCG
-                </div>
-                <div class="min-w-0 flex-1">
-                  <p class="truncate text-xs font-semibold text-white">{{ card.name }}</p>
-                  <p class="truncate text-[10px] text-slate-400">
-                    #{{ card.localId }} · {{ getSetLabel(card.id) }}
-                  </p>
-                </div>
+                <span class="text-xs font-bold text-amber-300">
+                  Ver todos los resultados ({{ apiCardResults.length }})
+                </span>
+                <span class="text-xs font-semibold text-amber-400">Ver galería →</span>
               </button>
+
+              <div class="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                <button
+                  v-for="card in apiCardResults"
+                  :key="card.id"
+                  type="button"
+                  @click="goToCardInSet(card)"
+                  class="flex items-center gap-3 rounded-xl px-3 py-2 text-left hover:bg-slate-800/70 transition cursor-pointer"
+                >
+                  <img
+                    v-if="card.image"
+                    :src="card.image + '/low.png'"
+                    :alt="card.name"
+                    loading="lazy"
+                    class="h-11 w-8 rounded object-cover bg-slate-900 shrink-0"
+                  />
+                  <div
+                    v-else
+                    class="flex h-11 w-8 items-center justify-center rounded border border-slate-700 bg-slate-800 text-[9px] font-bold text-slate-400 shrink-0"
+                  >
+                    TCG
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="truncate text-xs font-semibold text-white">{{ card.name }}</p>
+                    <p class="truncate text-[10px] text-slate-400">
+                      #{{ card.localId }} · {{ getSetLabel(card.id) }}
+                    </p>
+                  </div>
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -333,7 +355,7 @@ const goToCardInSet = (card) => {
         >
           <span>
             Pulsa <strong class="text-slate-300">Ctrl + K</strong> o
-            <strong class="text-slate-300">⌘K</strong> desde cualquier pantalla
+            <strong class="text-slate-300">Enter</strong> para ver galería completa
           </span>
           <span>HoloVault Global Search</span>
         </div>
